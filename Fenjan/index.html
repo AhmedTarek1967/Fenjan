@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fenjan | Café Ordering Automation with n8n</title>
+<meta name="description" content="A bilingual café ordering bot for Messenger and Instagram DMs, built with n8n, Gemini, Google Sheets and Telegram.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0a0a0f;--bg2:#12121a;--card:#161621;--line:#2a2a3a;--text:#f3efe6;--muted:#a19f98;--gold:#d4af37;--gold2:#f2d77b;--on:#16361f;--green:#4ade80;color-scheme:dark;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:radial-gradient(900px 500px at 80% -10%,#2a2210 0%,transparent 60%),radial-gradient(700px 500px at 0% 20%,#171a33 0%,transparent 60%),var(--bg);color:var(--text);font-family:Inter,system-ui,sans-serif;line-height:1.6}
+.wrap{max-width:1000px;margin:0 auto;padding:0 20px}
+h1,h2,h3{font-family:"Playfair Display",Georgia,serif;margin:0}
+.gold{background:linear-gradient(90deg,var(--gold),var(--gold2));-webkit-background-clip:text;background-clip:text;color:transparent}
+nav{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:20px 0;flex-wrap:wrap}
+.nav-l{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.logo{font-family:"Playfair Display",Georgia,serif;font-weight:700;font-size:1.2rem;letter-spacing:.04em}
+.back{color:var(--muted);text-decoration:none;font-size:.88rem;border:1px solid var(--line);border-radius:999px;padding:5px 14px;background:var(--bg2);transition:.2s}
+.back:hover{color:var(--gold);border-color:var(--gold)}
+.badge{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;background:var(--on);border:1px solid #2c6b40;font-size:.82rem}
+.badge:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green)}
+.hero{padding:56px 0 40px;text-align:center}
+.eyebrow{color:var(--gold);letter-spacing:.25em;text-transform:uppercase;font-size:.75rem;font-weight:600}
+.hero h1{font-size:clamp(2.4rem,7vw,4.4rem);line-height:1.08;margin:14px 0}
+.hero p{max-width:640px;margin:0 auto 26px;color:var(--muted);font-size:1.08rem}
+.btn{display:inline-block;padding:12px 24px;border-radius:12px;background:linear-gradient(135deg,var(--gold),var(--gold2));color:#1a1405;font-weight:600;text-decoration:none;border:0;cursor:pointer;font-size:1rem;font-family:inherit}
+.btn.ghost{background:transparent;color:var(--gold);border:1px solid var(--gold)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin:36px 0 0}
+.stat{border:1px solid var(--line);background:rgba(22,22,33,.7);border-radius:16px;padding:16px;text-align:center}
+.stat b{display:block;font-family:"Playfair Display",Georgia,serif;font-size:1.8rem;color:var(--gold)}
+.stat span{color:var(--muted);font-size:.85rem}
+section{padding:44px 0}
+.sec-h{margin-bottom:22px}.sec-h h2{font-size:clamp(1.6rem,4vw,2.2rem)}.sec-h p{color:var(--muted);margin:6px 0 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
+.card{background:linear-gradient(160deg,var(--card),var(--bg2));border:1px solid var(--line);border-radius:18px;padding:22px;color:var(--text);text-decoration:none;display:block;transition:.25s}
+a.card:hover{transform:translateY(-4px);border-color:var(--gold);box-shadow:0 12px 30px rgba(212,175,55,.12)}
+.card h3{font-size:1.2rem;margin-bottom:6px}.card p{margin:0;color:var(--muted);font-size:.95rem}
+.ico{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:rgba(212,175,55,.12);color:var(--gold);font-size:1.2rem;margin-bottom:14px}
+.panels{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px;align-items:start}
+.panel{border:1px solid var(--line);background:var(--bg2);border-radius:20px;overflow:hidden;display:flex;flex-direction:column;height:540px}
+.ph{padding:14px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px;font-weight:600}
+.ph small{font-weight:500;opacity:.8;font-size:.72rem;margin-left:6px}
+.ph.wa{background:linear-gradient(135deg,var(--gold),var(--gold2));color:#1a1405}
+.ph.lg{background:#1b1b2e;color:var(--text);border-bottom:1px solid var(--line)}
+.ph.tg{background:linear-gradient(135deg,#6d5ae6,#9b8cff);color:#fff}
+.pb{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:8px}
+.me,.bot{padding:9px 13px;border-radius:14px;max-width:88%;white-space:pre-wrap;font-size:.92rem;word-break:break-word}
+.me{align-self:flex-end;background:linear-gradient(135deg,var(--gold),var(--gold2));color:#1a1405}
+.bot{align-self:flex-start;background:var(--card);border:1px solid var(--line)}
+.bot b.who{display:block;color:#9b8cff;font-size:.72rem;margin-bottom:2px}
+.tgbtns{display:flex;gap:8px;margin-top:10px}
+.tgbtns button{flex:1;padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--bg2);color:var(--text);cursor:pointer;font-family:inherit;font-size:.85rem}
+.tgbtns button.ok:hover{border-color:#4ade80;color:#4ade80}.tgbtns button.no:hover{border-color:#f87171;color:#f87171}
+.verdict{margin-top:8px;font-size:.82rem;color:var(--muted)}
+#log{background:#10101c;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.76rem;gap:3px;color:#8d8bb8}
+#log .ln{white-space:pre-wrap;word-break:break-word}
+#log .st{color:var(--gold2)}#log .ok{color:#6ee7a0}#log .rt{color:#9b8cff}#log .er{color:#f87171}
+.state{font-size:.72rem;padding:3px 10px;border-radius:999px;background:var(--bg2);border:1px solid var(--line);color:var(--muted)}
+.state.run{color:var(--gold);border-color:var(--gold)}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:8px 12px;border-top:1px solid var(--line);scrollbar-width:thin}
+.chip{flex:none;padding:7px 13px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--gold2);font-size:.8rem;font-family:inherit;cursor:pointer;white-space:nowrap}
+.chip:hover{border-color:var(--gold)}
+.inrow{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--line)}
+.inrow input{flex:1;min-width:0;padding:11px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--text);font-size:.95rem;font-family:inherit}
+.inrow input:focus{outline:none;border-color:var(--gold)}
+.ib{width:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--text);cursor:pointer;font-size:1.05rem}
+.ib.send{background:linear-gradient(135deg,var(--gold),var(--gold2));color:#1a1405;border:0}
+.ib:disabled,.chip:disabled{opacity:.45;cursor:not-allowed}
+.stock{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:14px}
+.sk{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:8px 12px;font-size:.8rem;display:flex;justify-content:space-between;gap:8px}
+.sk span{color:var(--muted)}.sk b{color:var(--gold)}.sk.low b{color:#f87171}
+.stats.five{grid-template-columns:repeat(auto-fit,minmax(120px,1fr));margin:0 0 16px}
+.note{color:var(--muted);font-size:.85rem;margin-top:12px}
+.flow{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;margin-bottom:12px}
+.node{border:1px solid var(--line);background:var(--card);border-radius:14px;padding:12px 16px;text-align:center;font-size:.9rem}
+.node small{display:block;color:var(--muted)}.node.hl{border-color:var(--gold);box-shadow:0 0 0 1px rgba(212,175,55,.3)}
+.arrow{color:var(--gold)}
+.steps{counter-reset:s;display:grid;gap:12px}
+.step{counter-increment:s;display:flex;gap:16px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
+.step:before{content:counter(s);flex:none;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-family:"Playfair Display",Georgia,serif;font-weight:700;color:#1a1405;background:linear-gradient(135deg,var(--gold),var(--gold2))}
+.step h3{font-size:1.05rem;margin-bottom:2px}.step p{margin:0;color:var(--muted);font-size:.93rem}
+.tag{display:inline-block;margin-top:6px;font-size:.72rem;color:var(--gold);border:1px solid rgba(212,175,55,.4);border-radius:999px;padding:2px 10px}
+.stack{display:flex;flex-wrap:wrap;gap:10px}
+code{background:var(--bg2);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:.85em;color:var(--gold2)}
+.stack span{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 16px;font-size:.9rem}
+.dl{display:flex;justify-content:space-between;align-items:center;gap:10px}.dl span{color:var(--gold);font-size:.85rem}
+.other{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+footer{border-top:1px solid var(--line);margin-top:30px;padding:28px 0 40px;text-align:center;color:var(--muted);font-size:.85rem}
+footer a{color:var(--gold);text-decoration:none}
+
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}.tab{padding:8px 16px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--muted);cursor:pointer;font-family:inherit;font-size:.88rem}.tab.on{background:linear-gradient(135deg,var(--gold),var(--gold2));color:#1a1405;border-color:transparent;font-weight:600}
+.mi{cursor:pointer;display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.mi h3{font-size:1.05rem}.mi .ar{color:var(--gold2);font-size:.95rem;margin-top:2px}.mi .pr{font-family:"Playfair Display",serif;color:var(--gold);font-size:1.25rem;white-space:nowrap}.mi small{display:block;color:var(--muted);font-size:.74rem;margin-top:8px}
+.ph.fb{background:linear-gradient(135deg,#1877f2,#4c9bff);color:#fff}.tgbtns.k{flex-wrap:wrap}.tgbtns.k button{flex:1 1 45%}
+.sp{font-size:.9rem;white-space:pre-line}.sp b{color:var(--gold);display:block;margin-bottom:6px;font-size:.78rem;letter-spacing:.1em}
+
+/* menu v2 */
+#menuGrid{grid-template-columns:repeat(auto-fill,minmax(235px,1fr))}
+.tabs{position:relative}.tab{transition:.25s}.tab:hover{color:var(--gold);border-color:var(--gold);transform:translateY(-2px)}.tab.on{box-shadow:0 6px 18px rgba(212,175,55,.25);animation:pop .35s}
+.mc{position:relative;overflow:hidden;padding:20px 18px 18px;text-align:center;opacity:0;animation:rise .55s cubic-bezier(.2,.8,.2,1) forwards;animation-delay:calc(var(--i)*70ms);transition:transform .3s,border-color .3s,box-shadow .3s}
+.mc:before{content:"";position:absolute;inset:0;background:radial-gradient(220px 120px at var(--mx,50%) -10%,rgba(212,175,55,.16),transparent 70%);opacity:0;transition:.3s;pointer-events:none}
+.mc:hover{transform:translateY(-6px) scale(1.02);border-color:var(--gold);box-shadow:0 16px 36px rgba(212,175,55,.16)}.mc:hover:before{opacity:1}
+.mc .id{position:absolute;top:12px;left:14px;font-size:.68rem;color:var(--muted);letter-spacing:.1em}
+.mc .pill{position:absolute;top:10px;right:12px;font-family:"Playfair Display",serif;font-size:.95rem;color:#1a1405;background:linear-gradient(135deg,var(--gold),var(--gold2));padding:3px 11px;border-radius:999px;font-weight:700}
+.bub{position:relative;width:84px;height:84px;margin:22px auto 12px;border-radius:50%;display:grid;place-items:center;font-size:2.4rem;background:radial-gradient(circle at 30% 25%,rgba(242,215,123,.28),rgba(212,175,55,.06));border:1px solid rgba(212,175,55,.35);animation:float 3.4s ease-in-out infinite;animation-delay:calc(var(--i)*-.4s);transition:transform .4s}
+.mc:hover .bub{transform:rotate(-8deg) scale(1.1)}
+.steam{position:absolute;top:-14px;left:50%;width:30px;height:16px;transform:translateX(-50%);display:flex;justify-content:space-between}.steam i{width:3px;height:14px;border-radius:3px;background:linear-gradient(transparent,rgba(243,239,230,.55));animation:steam 2s ease-in-out infinite}.steam i:nth-child(2){animation-delay:.5s}.steam i:nth-child(3){animation-delay:1s}
+.mc h3{font-size:1.08rem}.mc .ar{color:var(--gold2);margin:2px 0 14px}
+.add{width:100%;padding:9px;border-radius:12px;border:1px solid var(--gold);background:transparent;color:var(--gold);font-family:inherit;font-weight:600;cursor:pointer;position:relative;overflow:hidden;transition:.25s}
+.add:hover{background:linear-gradient(135deg,var(--gold),var(--gold2));color:#1a1405}.add.pop{animation:pop .4s}
+.plus{position:absolute;left:50%;top:50%;font-weight:700;color:#1a1405;pointer-events:none;animation:plus .8s ease-out forwards}
+@keyframes rise{from{opacity:0;transform:translateY(24px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes float{0%,100%{translate:0 0}50%{translate:0 -6px}}
+@keyframes steam{0%{opacity:0;transform:translateY(8px) scaleY(.6)}50%{opacity:1}100%{opacity:0;transform:translateY(-10px) scaleY(1.2)}}
+@keyframes pop{0%{transform:scale(1)}40%{transform:scale(1.08)}100%{transform:scale(1)}}
+@keyframes plus{from{opacity:1;transform:translate(-50%,-50%)}to{opacity:0;transform:translate(-50%,-260%)}}
+@media(prefers-reduced-motion:reduce){.mc,.bub,.steam i,.tab.on{animation:none;opacity:1}}
+</style></head><body><div class="wrap">
+<nav><div class="nav-l"><div class="logo"><span class="gold">Fenjan</span> ☕</div><a class="back" id="backLink" href="../">← All projects</a></div><span class="badge">Portfolio showcase</span></nav>
+<header class="hero"><div class="eyebrow">Café ordering automation</div>
+<h1>Orders by DM, <span class="gold">from first sip to doorstep</span></h1>
+<p>Customers order on Messenger or Instagram in Arabic, English or Franco. Fenjan reads the message with AI, builds the cart, confirms the order, alerts the kitchen on Telegram, and keeps the customer updated with every status change.</p>
+<a class="btn" href="#demo">Try the live demo</a> <a class="btn ghost" href="#menu">See the menu</a> <a class="btn ghost" href="#how">How it works</a> <a class="btn ghost" href="#setup">Set it up yourself</a>
+<div class="stats"><div class="stat"><b>2</b><span>n8n workflows</span></div><div class="stat"><b>14</b><span>menu items</span></div><div class="stat"><b>25 EGP</b><span>flat delivery</span></div><div class="stat"><b>AR + EN</b><span>incl. Franco</span></div></div></header>
+<section><div class="sec-h"><h2>What it does</h2><p>One DM thread, a full order cycle.</p></div><div class="grid">
+<div class="card"><div class="ico">💬</div><h3>Natural ordering</h3><p>"3ayez 2 latte w croissant" works. Gemini maps nicknames to menu items and keeps a running cart per customer.</p></div>
+<div class="card"><div class="ico">👩‍🍳</div><h3>Kitchen on Telegram</h3><p>Each confirmed order lands in the kitchen chat with buttons: preparing, ready, out for delivery, delivered, cancelled.</p></div>
+<div class="card"><div class="ico">🔔</div><h3>Live status updates</h3><p>One tap sends the customer a friendly message in their own language, after the order ID and status are validated.</p></div>
+<div class="card"><div class="ico">📣</div><h3>Daily special</h3><p>Every morning at 9:00 the day's special is posted to the Facebook Page and marked as posted in the sheet.</p></div></div></section>
+<section id="menu"><div class="sec-h"><h2>The menu</h2><p>Read live from the Menu sheet. Hover for a closer look, tap Add to order it in the demo.</p></div><div class="tabs" id="tabs"></div><div class="grid" id="menuGrid"></div></section>
+<section id="demo"><div class="sec-h"><h2>Live demo</h2><p>Order as the customer, then play the kitchen on Telegram and watch the customer get updates.</p></div>
+<div class="stats five"><div class="stat"><b id="sMsg">0</b><span>Messages</span></div><div class="stat"><b id="sOrd">0</b><span>Orders</span></div><div class="stat"><b id="sPrep">0</b><span>In kitchen</span></div><div class="stat"><b id="sDel">0</b><span>Delivered</span></div><div class="stat"><b id="sRev">0</b><span>Revenue EGP</span></div></div>
+<div class="panels"><div class="panel"><div class="ph fb"><span>☕ Fenjan<small>Messenger</small></span><button class="ib" id="reset" title="Reset demo" style="width:34px;height:30px;font-size:.9rem">🗑</button></div><div class="pb" id="fb" aria-live="polite"></div><div class="chips" id="chips"></div>
+<form class="inrow" id="form"><input id="q" placeholder="Type an order…  اكتب طلبك" autocomplete="off" dir="auto"><button class="ib send" id="send" title="Send">➤</button></form></div>
+<div class="panel"><div class="ph lg"><span>⚙ Execution log</span><span class="state" id="state">Idle</span></div><div class="pb" id="log"></div></div>
+<div class="panel"><div class="ph tg"><span>👩‍🍳 Fenjan Kitchen<small>Telegram · bot</small></span></div><div class="pb" id="tg"></div></div></div>
+<p class="note">This demo runs in your browser with the same flow as the workflows (menu keywords, 25 EGP delivery, order IDs like <code>F-261130-AB12</code>, kitchen status buttons). The real flow runs on Messenger, Instagram and Telegram with your own credentials.</p></section>
+<section id="how"><div class="sec-h"><h2>How it works</h2><p>From a DM to a delivered order.</p></div>
+<div class="flow"><div class="node">Customer<small>Messenger / Instagram</small></div><span class="arrow">→</span><div class="node">Read the order<small>Gemini + menu</small></div><span class="arrow">→</span><div class="node hl">Decide reply<small>cart · details · confirm</small></div><span class="arrow">→</span><div class="node">Save<small>Carts + Orders sheets</small></div><span class="arrow">→</span><div class="node">Kitchen<small>Telegram buttons</small></div></div>
+<div class="steps" style="margin-top:26px">
+<div class="step"><div><h3>Fenjan 1 · DM Orders</h3><p>Receives Messenger and Instagram messages, asks Gemini for the intent (greeting, menu, order, details, confirm, cancel, question, human), updates the customer's cart, and replies. Confirmed orders are saved and sent to the kitchen. Complaints go to a human on Telegram.</p><span class="tag">Messenger + Instagram triggers</span></div></div>
+<div class="step"><div><h3>Kitchen status loop</h3><p>The kitchen taps a button. The order is checked (valid ID, not already delivered or cancelled, delivery status only for delivery orders), the sheet is updated, and the customer is messaged.</p><span class="tag">Telegram trigger</span></div></div>
+<div class="step"><div><h3>Daily special</h3><p>Every morning the sheet is checked for today's special. It is posted to the Facebook Page once and marked as posted.</p><span class="tag">Daily · 09:00 Cairo</span></div></div>
+<div class="step"><div><h3>Error handling</h3><p>Any failed run, including a reply Meta refused to deliver, is logged to the Errors sheet and sent to the team on Telegram.</p><span class="tag">Error trigger</span></div></div></div></section>
+<section><div class="sec-h"><h2>Daily specials</h2><p>A week of bilingual posts from the Specials sheet.</p></div><div class="grid" id="spGrid"></div></section>
+<section><div class="sec-h"><h2>Built with</h2></div><div class="stack"><span>n8n</span><span>Messenger API</span><span>Instagram DMs</span><span>Gemini</span><span>Google Sheets</span><span>Telegram Bot</span><span>Facebook Page</span><span>JavaScript</span></div></section>
+<section><div class="sec-h"><h2>Download</h2><p>Cleaned workflow files. Add your own credentials and replace the <code>YOUR_…</code> placeholders.</p></div><div class="grid">
+<a class="card dl" href="workflows-public/Fenjan_1_DM_Orders.json" download><h3>Fenjan 1 · DM Orders</h3><span>.json ↓</span></a>
+<a class="card dl" href="workflows-public/Fenjan_2_Kitchen_Special_Errors.json" download><h3>Fenjan 2 · Kitchen, Special &amp; Errors</h3><span>.json ↓</span></a></div></section>
+<section id="setup"><div class="sec-h"><h2>Set it up yourself</h2><p>Download the files, add your accounts, and it runs in your n8n.</p></div><div class="steps">
+<div class="step"><div><h3>Create the sheet</h3><p>Make a Google Sheet with tabs <b>Menu</b>, <b>Carts</b>, <b>Orders</b>, <b>Specials</b> and <b>Errors</b>, and import the sample CSVs.</p></div></div>
+<div class="step"><div><h3>Fill in the placeholders</h3><p>In both JSON files, replace <code>YOUR_GOOGLE_SHEET_ID</code>, <code>YOUR_TELEGRAM_CHAT_ID</code> and <code>YOUR_FACEBOOK_PAGE_ID</code>.</p></div></div>
+<div class="step"><div><h3>Import into n8n</h3><p>Use Import from File for each workflow. n8n must be reachable over HTTPS for the Meta webhooks.</p></div></div>
+<div class="step"><div><h3>Add your credentials</h3><p>Facebook Graph, Gemini API key, Google Sheets and Telegram bot. Then re-pick the sheet tab in each Google Sheets node.</p></div></div>
+<div class="step"><div><h3>Activate and test</h3><p>Turn on both workflows, point the Meta webhook at n8n, and DM your page "menu".</p></div></div></div>
+<div class="grid" style="margin-top:22px"><a class="card dl" href="sample-data/Menu.csv" download><h3>Menu sample</h3><span>.csv ↓</span></a><a class="card dl" href="sample-data/Specials.csv" download><h3>Specials sample</h3><span>.csv ↓</span></a>
+<a class="card dl" href="https://github.com/AhmedTarek1967/Fenjan" target="_blank" rel="noopener"><h3>Full guide on GitHub</h3><span>README →</span></a></div></section>
+<section><div class="sec-h"><h2>More projects</h2></div><a class="card other" id="otherLink" href="../dawaa/"><div><h3>Dawaa</h3><p>WhatsApp pharmacy assistant: AI prescription reading, stock-aware reservations and pharmacist approval on Telegram.</p></div><span class="btn ghost">View project →</span></a></section>
+<footer>© Fenjan · Part of <a id="homeLink" href="../">Ahmed Tarek's portfolio</a><br>Built with n8n, Messenger, Gemini, Google Sheets and Telegram.</footer></div>
+<script>
+const CONFIG={portfolio:"../",otherProject:"../dawaa/"};
+const $=s=>document.querySelector(s),sleep=ms=>new Promise(r=>setTimeout(r,ms));
+["backLink","homeLink"].forEach(i=>$("#"+i).href=CONFIG.portfolio);$("#otherLink").href=CONFIG.otherProject;
+const MENU=JSON.parse(`[["D01", "Turkish Coffee", "قهوة تركي", "Hot drinks", 45, ["turkish", "ahwa", "قهوة", "تركي"]], ["D02", "Espresso", "اسبريسو", "Hot drinks", 55, ["espresso", "اسبرسو", "اسبريسو"]], ["D03", "Cappuccino", "كابتشينو", "Hot drinks", 75, ["cappuccino", "كابتشينو", "capp"]], ["D04", "Spanish Latte", "سبانش لاتيه", "Hot drinks", 95, ["spanish", "سبانش", "latte"]], ["D05", "Mint Tea", "شاي بالنعناع", "Hot drinks", 35, ["tea", "shai", "شاي", "نعناع"]], ["C01", "Iced Caramel Latte", "آيس كراميل لاتيه", "Cold drinks", 105, ["iced", "caramel", "ايس", "كراميل"]], ["C02", "Karkade (Hibiscus)", "كركديه", "Cold drinks", 40, ["karkade", "hibiscus", "كركديه"]], ["C03", "Fresh Mango Juice", "عصير مانجو", "Cold drinks", 80, ["mango", "مانجو"]], ["B01", "Cheese Croissant", "كرواسون جبنة", "Bakery", 65, ["croissant", "كرواسون"]], ["B02", "Zaatar Manousheh", "مناقيش زعتر", "Bakery", 55, ["zaatar", "manousheh", "زعتر", "مناقيش"]], ["B03", "Feteer Meshaltet", "فطير مشلتت", "Bakery", 90, ["feteer", "فطير", "مشلتت"]], ["S01", "Konafa Cup", "كنافة كب", "Sweets", 85, ["konafa", "kunafa", "كنافة"]], ["S02", "Basbousa", "بسبوسة", "Sweets", 50, ["basbousa", "بسبوسة"]], ["S03", "Chocolate Cookie", "كوكي شوكولاتة", "Sweets", 40, ["cookie", "كوكي"]]]`).map(([id,en,ar,cat,price,kw])=>({id,en,ar,cat,price,kw}));
+const SPECIALS=["Turkish coffee + zaatar manousheh for 90 EGP today.", "Iced Caramel Latte is calling. Order by DM.", "Fresh cheese croissants just out of the oven.", "Sweet Thursday: konafa cup + Spanish latte.", "Iced karkade for 40 EGP. Order fully by DM.", "Fenjan answers DMs any time. Arabic, English or Franco.", "Delivery to your door for 25 EGP."];
+const FEE=25,CHIPS=["menu","2 Spanish Latte + 1 croissant","3ayez 2 كركديه","delivery","الشيخ زايد","confirm","hello"];
+let cart,ful,addr,orders,st,busy,seq;
+function el(c,t,p){const d=document.createElement("div");d.className=c;if(t!=null)d.textContent=t;d.dir="auto";p.append(d);p.scrollTop=p.scrollHeight;return d}
+const fb=(c,t)=>el(c,t,$("#fb")),log=(t,c)=>el("ln "+(c||""),t,$("#log"));
+const setState=(t,r)=>{$("#state").textContent=t;$("#state").className="state"+(r?" run":"")};
+const lock=b=>{busy=b;document.querySelectorAll("#send,.chip").forEach(x=>x.disabled=b)};
+async function steps(l){for(const[t,c]of l){log(t,c);await sleep(190)}}
+function render(){$("#sMsg").textContent=st.msg;$("#sOrd").textContent=orders.length;$("#sPrep").textContent=orders.filter(o=>["new","preparing","ready","out_for_delivery"].includes(o.status)).length;$("#sDel").textContent=orders.filter(o=>o.status=="delivered").length;$("#sRev").textContent=orders.filter(o=>o.status!="cancelled").reduce((s,o)=>s+o.total,0)}
+function init(){cart={};ful="";addr="";orders=[];st={msg:0};busy=false;seq=0;["#fb","#log","#tg"].forEach(s=>$(s).textContent="");
+fb("bot","Welcome to Fenjan ☕ Send your order, or type \"menu\". / اهلا بيك في فنجان، ابعت طلبك أو اكتب منيو.");
+const b=el("bot",null,$("#tg"));b.textContent="Confirmed orders will appear here with status buttons.";log("Send a message to start an execution.","");setState("Idle");lock(false);render()}
+function parse(raw){let t=raw.replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).toLowerCase();const items=[];
+t.split(/,|\+|،|\band\b|\sو\s|\sw\s/).forEach(p=>{const m=MENU.find(x=>x.kw.some(k=>p.includes(k.toLowerCase())));if(m){const n=p.match(/\d+/);items.push({id:m.id,qty:n?Math.min(20,+n[0]):1})}});
+const has=r=>r.test(t);return{t,items,intent:has(/^\s*(hi|hello|hey|مرحبا|اهلا|ازيك|السلام)/)?"greeting":has(/menu|منيو|المنيو/)?"menu":has(/^(yes|ok|confirm|تمام|اكد|ماشي|أكد|ايوه)/)?"confirm":has(/cancel|الغي|إلغاء/)?"cancel":has(/problem|complain|human|مشكلة|شكوى/)?"human":items.length?"order":has(/deliver|توصيل|pickup|pick up|استلام/)||(ful=="delivery"&&!addr)?"details":"question",ful:has(/deliver|توصيل/)?"delivery":has(/pickup|pick up|استلام/)?"pickup":""}}
+const money=()=>Object.entries(cart).reduce((s,[i,q])=>s+q*MENU.find(m=>m.id==i).price,0);
+const cartTxt=ar=>Object.entries(cart).map(([i,q])=>{const m=MENU.find(x=>x.id==i);return q+" × "+(ar?m.ar:m.en)}).join(", ");
+async function handle(text){if(busy)return;lock(true);setState("Running",true);st.msg++;fb("me",text);
+await steps([["▶ Messenger Trigger · new message","st"],["✓ Read Message","ok"],["✓ Read Menu · "+MENU.length+" rows","ok"],["✓ Find Cart","ok"],["✓ Build AI Prompt","ok"]]);
+const r=parse(text),ar=/[\u0600-\u06FF]/.test(text)||/3ayez|3awez/i.test(text);
+await steps([["✓ AI Read Order (Gemini) → intent: "+r.intent+(r.items.length?" · "+r.items.map(i=>i.qty+"×"+i.id).join(", "):""),"ok"],["✓ Decide Reply","ok"]]);
+r.items.forEach(i=>cart[i.id]=(cart[i.id]||0)+i.qty);if(r.ful)ful=r.ful;
+if(r.intent=="details"&&ful=="delivery"&&!r.ful&&text.trim())addr=text.trim();
+let reply="",route="Send Reply";
+if(r.intent=="greeting")reply=ar?"اهلا بيك في فنجان ☕ اكتب منيو أو ابعت طلبك.":"Hi! Welcome to Fenjan ☕ Type menu or send your order.";
+else if(r.intent=="menu")reply=(ar?"المنيو:\n":"Menu:\n")+MENU.map(m=>(ar?m.ar:m.en)+" — "+m.price).join("\n");
+else if(r.intent=="human"){route="Call a Human";reply=ar?"هنخلي حد من الفريق يرد عليك.":"A team member will reply to you shortly.";el("bot","🙋 A customer needs a person on Messenger:\n\""+text+"\"",$("#tg"))}
+else if(r.intent=="cancel"){cart={};ful="";addr="";route="Empty Cart";reply=ar?"تم إلغاء الطلب.":"Order cancelled."}
+else if(r.intent=="confirm"){if(!Object.keys(cart).length)reply=ar?"السلة فاضية.":"Your cart is empty.";else if(!ful)reply=ar?"استلام ولا توصيل؟":"Pickup or delivery?";else if(ful=="delivery"&&!addr)reply=ar?"ابعت العنوان من فضلك.":"Please send your delivery address.";else{await placeOrder(ar);lock(false);setState("Done");render();return}}
+else if(r.intent=="question")reply=ar?"مش فاهم، اكتب منيو أو ابعت طلبك.":"Sorry, I did not get that. Type menu or send your order.";
+else{if(!Object.keys(cart).length)reply=ar?"ابعت طلبك.":"Send your order.";else if(!ful)reply="🛒 "+cartTxt(ar)+" = "+money()+" EGP\n"+(ar?"استلام ولا توصيل؟":"Pickup or delivery?");else if(ful=="delivery"&&!addr)reply=ar?"ابعت عنوان التوصيل.":"Send your delivery address.";else{const tot=money()+(ful=="delivery"?FEE:0);reply="🛒 "+cartTxt(ar)+"\n"+(ar?"الاجمالي: ":"Total: ")+tot+" EGP"+(ful=="delivery"?" (+"+FEE+" delivery)":"")+"\n"+(ar?"اكتب تمام للتأكيد.":"Reply confirm to place the order.")}
+route="Save Cart";await steps([["✓ Cart Row","ok"],["✓ Save Cart · open","ok"]])}
+await steps([["→ Route Action: "+route,"rt"],["✓ Send Reply","ok"],["✓ Check Delivery · delivered","ok"]]);fb("bot",reply);render();setState("Done");lock(false)}
+async function placeOrder(ar){const sub=money(),del=ful=="delivery"?FEE:0,d=new Date(),id="F-"+String(d.getFullYear()).slice(2)+String(d.getMonth()+1).padStart(2,"0")+String(d.getDate()).padStart(2,"0")+"-"+Math.random().toString(36).slice(2,6).toUpperCase();
+const o={id,items:cartTxt(false),total:sub+del,ful,addr,status:"new"};
+await steps([["→ Route Action: confirm","rt"],["✓ Order Row","ok"],["✓ Save Order · new","ok"],["✓ Close Cart","ok"],["✓ Kitchen Alert (Telegram)","ok"],["✓ Send Reply","ok"]]);
+orders.push(o);cart={};ful="";addr="";fb("bot",(ar?"✅ تم تأكيد طلبك ":"✅ Order confirmed ")+id+"\n"+o.items+"\n"+(ar?"الاجمالي: ":"Total: ")+o.total+" EGP");kitchen(o)}
+const LABELS={preparing:"👩‍🍳 Preparing",ready:"☕ Ready",out_for_delivery:"🛵 Out for delivery",delivered:"📦 Delivered",cancelled:"❌ Cancel"};
+const MSGS={preparing:"👩‍🍳 We are preparing your order {id} now.",ready:"☕ Your order {id} is ready for pickup! See you at Fenjan.",out_for_delivery:"🛵 Your order {id} is on the way to {a}.",delivered:"📦 Your order {id} was delivered. Enjoy! ☕",cancelled:"😔 Sorry, we had to cancel order {id}."};
+function kitchen(o){const b=el("bot",null,$("#tg")),w=document.createElement("b");w.className="who";w.textContent="Fenjan Bot";const t=document.createElement("div");t.style.whiteSpace="pre-wrap";t.textContent="🧾 NEW ORDER RECEIVED\n🆔 "+o.id+"\n📱 Messenger\n\n📦 "+o.items+"\n💰 Total: "+o.total+" EGP\n🚚 "+o.ful+(o.addr?"\n📍 "+o.addr:"");
+const row=document.createElement("div");row.className="tgbtns k";const nt=document.createElement("div");nt.className="verdict";
+Object.keys(LABELS).filter(s=>s!="ready"||o.ful=="pickup").filter(s=>s!="out_for_delivery"||o.ful=="delivery").forEach(s=>{const x=document.createElement("button");x.textContent=LABELS[s];x.onclick=()=>setStatus(o,s,nt);row.append(x)});
+b.append(w,t,row,nt);$("#tg").scrollTop=$("#tg").scrollHeight}
+async function setStatus(o,s,nt){if(busy)return;if(o.status=="delivered"||o.status=="cancelled"){nt.textContent="⚠️ Order not found or already closed";return}lock(true);setState("Running",true);
+await steps([["▶ Telegram Trigger · callback_query","st"],["✓ Parse Button · "+o.id+"|"+s,"ok"],["✓ Find Order","ok"],["✓ Check Order · ok","ok"],["✓ Message Customer","ok"],["✓ Update Order · "+s,"ok"]]);
+o.status=s;nt.textContent="✅ Status updated and customer notified · "+s;fb("bot",MSGS[s].replace("{id}",o.id).replace("{a}",o.addr||"you"));render();setState("Done");lock(false)}
+const EMO={D01:"☕",D02:"☕",D03:"🍫",D04:"🥛",D05:"🍵",C01:"🧊",C02:"🌺",C03:"🥭",B01:"🥐",B02:"🫓",B03:"🥞",S01:"🍮",S02:"🍰",S03:"🍪"},TABI={"Hot drinks":"☕","Cold drinks":"🧊",Bakery:"🥐",Sweets:"🍰"};
+function buildMenu(cat){$("#menuGrid").textContent="";MENU.filter(m=>m.cat==cat).forEach((m,i)=>{const c=document.createElement("div");c.className="card mc";c.style.setProperty("--i",i);
+c.innerHTML="<span class='id'></span><span class='pill'></span><div class='bub'><span class='e'></span></div><h3></h3><div class='ar'></div><button class='add' type='button'>+ Add to order</button>";
+c.querySelector(".id").textContent=m.id;c.querySelector(".pill").textContent=m.price+" EGP";c.querySelector(".e").textContent=EMO[m.id]||"☕";c.querySelector("h3").textContent=m.en;c.querySelector(".ar").textContent=m.ar;
+if(m.cat=="Hot drinks")c.querySelector(".bub").insertAdjacentHTML("afterbegin","<div class='steam'><i></i><i></i><i></i></div>");
+c.onmousemove=ev=>{const r=c.getBoundingClientRect();c.style.setProperty("--mx",(ev.clientX-r.left)+"px")};
+const b=c.querySelector(".add");b.onclick=ev=>{const p=document.createElement("span");p.className="plus";p.textContent="+1";b.append(p);setTimeout(()=>p.remove(),800);b.classList.remove("pop");void b.offsetWidth;b.classList.add("pop");
+setTimeout(()=>{location.hash="demo";if(!busy)handle("1 "+m.en)},350)};$("#menuGrid").append(c)});document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on",t.dataset.c==cat))}
+[...new Set(MENU.map(m=>m.cat))].forEach(c=>{const b=document.createElement("button");b.className="tab";b.dataset.c=c;b.textContent=(TABI[c]||"")+" "+c;b.onclick=()=>buildMenu(c);$("#tabs").append(b)});buildMenu("Hot drinks");
+SPECIALS.forEach((s,i)=>{const c=document.createElement("div");c.className="card sp";const h=document.createElement("b");h.textContent="NOV "+(19+i)+" · 09:00";c.append(h,s);$("#spGrid").append(c)});
+CHIPS.forEach(c=>{const b=document.createElement("button");b.type="button";b.className="chip";b.textContent=c;b.onclick=()=>handle(c);$("#chips").append(b)});
+$("#form").onsubmit=e=>{e.preventDefault();const t=$("#q").value.trim();if(!t||busy)return;$("#q").value="";handle(t)};$("#reset").onclick=()=>{if(!busy)init()};init();
+</script></body></html>

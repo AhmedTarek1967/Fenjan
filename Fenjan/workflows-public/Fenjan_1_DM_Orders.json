@@ -1,0 +1,1255 @@
+{
+ "name": "Fenjan 1",
+ "nodes": [
+  {
+   "parameters": {
+    "documentId": {
+     "__rl": true,
+     "value": "YOUR_GOOGLE_SHEET_ID",
+     "mode": "list",
+     "cachedResultName": "Fenjan",
+     "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+    },
+    "sheetName": {
+     "__rl": true,
+     "value": 657702377,
+     "mode": "list",
+     "cachedResultName": "Menu",
+     "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=657702377"
+    },
+    "options": {}
+   },
+   "type": "n8n-nodes-base.googleSheets",
+   "typeVersion": 4.7,
+   "position": [
+    416,
+    400
+   ],
+   "id": "7a8c193a-ceee-4d3a-8e23-86559e12bfbc",
+   "name": "Read Menu",
+   "executeOnce": true,
+   "retryOnFail": true
+  },
+  {
+   "parameters": {
+    "documentId": {
+     "__rl": true,
+     "value": "YOUR_GOOGLE_SHEET_ID",
+     "mode": "list",
+     "cachedResultName": "Fenjan",
+     "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+    },
+    "sheetName": {
+     "__rl": true,
+     "value": 183520853,
+     "mode": "list",
+     "cachedResultName": "Carts",
+     "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=183520853"
+    },
+    "filtersUI": {
+     "values": [
+      {
+       "lookupColumn": "customer_id",
+       "lookupValue": "={{ $('Read Message').first().json.sender_id }}"
+      }
+     ]
+    },
+    "options": {}
+   },
+   "type": "n8n-nodes-base.googleSheets",
+   "typeVersion": 4.7,
+   "position": [
+    640,
+    400
+   ],
+   "id": "3bdffd77-96f9-4543-a05f-bbd66ac108ee",
+   "name": "Find Cart",
+   "alwaysOutputData": true,
+   "executeOnce": true,
+   "retryOnFail": true,
+   "waitBetweenTries": 3000
+  },
+  {
+   "parameters": {
+    "jsCode": "const msg = $('Read Message').first().json; const menu = $('Read Menu').all().map(i => i.json).filter(m => String(m.item_id || '').trim()); const cartRow = $('Find Cart').all().map(i => i.json).find(r => String(r.customer_id) === msg.sender_id && r.status === 'open'); const prompt = [ 'You take orders for Fenjan, a café in Cairo, over Messenger and Instagram DMs. Customers write in Egyptian Arabic, English or Franco-Arabic (e.g. \"3ayez 2 latte\").', 'Return ONLY JSON: {\"intent\":\"greeting|menu|order|details|confirm|cancel|question|human\",\"items\": [{\"item_id\":\"D01\",\"qty\":1}],\"remove\": [\"D01\"],\"replace_cart\":false,\"fulfilment\":\"pickup|delivery|\",\"address\":\"\",\"language\":\"ar|en\",\"answer\":\"\" }', 'intent rules: \"order\" = adding or changing items (put them in items, use only item_id values from MENU, map nicknames using the words field). \"remove\" lists items to take out. replace_cart=true only if the customer clearly starts a new order.', '\"details\" = only says pickup/delivery or gives an address. \"confirm\" = agrees to place the current cart (yes, ok, confirm, ﻤﺎم, أﻛﺪ, ﻣﺎﺳﯽ). \"cancel\" = wants to cancel. \"human\" = complaint, problem, or asks for a person. \"menu\" = asks what you have or prices. \"greeting\" = only hello.', '\"question\" = anything else: write a short friendly answer (max 2 sentences, same language, only facts from MENU) in answer. Never invent items or prices. fulfilment and address can be filled with any intent if mentioned. language = ar if the customer writes Arabic or Franco, else en.', 'MENU: ' + JSON.stringify(menu.map(m => ({ id: m.item_id, en: m.name_en, ar: m.name_ar, price: m.price_egp, available: m.available, words: m.keywords }))), 'CURRENT CART: ' + (cartRow ? cartRow.items_json : '[]') + ' | fulfilment: ' + (cartRow?.fulfilment || 'unknown'), 'CUSTOMER MESSAGE: ' + msg.text, ].join('\\n'); return [{ json: { prompt } }];"
+   },
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    864,
+    400
+   ],
+   "id": "4e3c9d97-81d5-4f2b-b982-9231025fc8f8",
+   "name": "Build AI Prompt"
+  },
+  {
+   "parameters": {
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "googlePalmApi",
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "={{\n  JSON.stringify({\n    contents: [\n      {\n        parts: [\n          {\n            text: $json.prompt\n          }\n        ]\n      }\n    ],\n    generationConfig: {\n      responseMimeType: \"application/json\",\n      temperature: 0.1\n    }\n  })\n}}",
+    "options": {
+     "timeout": 45000
+    }
+   },
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    1088,
+    400
+   ],
+   "id": "f448680e-c46e-4137-8173-a4acbb99dc9b",
+   "name": "AI Read Order",
+   "alwaysOutputData": true,
+   "executeOnce": true,
+   "retryOnFail": true,
+   "maxTries": 3,
+   "waitBetweenTries": 3000,
+   "onError": "continueRegularOutput"
+  },
+  {
+   "parameters": {
+    "jsCode": "\n// ==========================================\n// PENJAN - DECIDE REPLY\n// ==========================================\n\n// 1. CONFIGURATION\n\nconst DELIVERY_FEE = 25;\nconst OPEN_HOUR = 8;\nconst CLOSE_HOUR = 24;\nconst MAX_QTY = 20;\n\n// ==========================================\n// 2. READ INPUT DATA\n// ==========================================\n\nconst msg = $('Read Message').first().json;\n\nconst menu = $('Read Menu')\n  .all()\n  .map(i => i.json)\n  .filter(m => String(m.item_id || '').trim());\n\nconst byId = Object.fromEntries(\n  menu.map(m => [\n    String(m.item_id).trim().toUpperCase(),\n    m\n  ])\n);\n\n// ==========================================\n// 3. PARSE GEMINI RESPONSE\n// ==========================================\n\nlet ai = null;\n\ntry {\n  const geminiResponse = $input.first().json;\n\n  const responseText =\n    geminiResponse.candidates?.[0]?.content?.parts\n      ?.find(part => typeof part.text === 'string')?.text;\n\n  if (!responseText) {\n    throw new Error('Gemini returned empty response');\n  }\n\n  ai = JSON.parse(responseText);\n\n  if (!ai || typeof ai !== 'object' || Array.isArray(ai)) {\n    throw new Error('Invalid Gemini JSON structure');\n  }\n\n} catch (e) {\n  throw new Error('Failed to parse Gemini response: ' + e.message);\n}\n\n// ==========================================\n// 4. LANGUAGE DETECTION\n// ==========================================\n\nconst ar = ai?.language === 'ar' ||\n  /[\\u0600-\\u06FF]/.test(msg.text || '');\n\nconst t = (en, arText) => ar ? arText : en;\n\nconst EGP = t('EGP', 'ج.م');\n\n// ==========================================\n// 5. CHECK MENU AVAILABILITY\n// ==========================================\n\nconst isOn = m =>\n  /^(yes|true|1|y)$/i.test(\n    String(m.available ?? 'yes').trim()\n  );\n\n// ==========================================\n// 6. READ EXISTING CART\n// ==========================================\n\nconst cartRow = $('Find Cart')\n  .all()\n  .map(i => i.json)\n  .find(r =>\n    String(r.customer_id) === String(msg.sender_id) &&\n    r.status === 'open'\n  );\n\nlet cart = [];\n\ntry {\n  cart = cartRow\n    ? JSON.parse(cartRow.items_json || '[]')\n    : [];\n\n  if (!Array.isArray(cart)) cart = [];\n\n} catch (e) {\n  cart = [];\n}\n\nlet fulfilment = cartRow?.fulfilment || '';\nlet address = cartRow?.address || '';\n\n// ==========================================\n// 7. DETECT PICKUP / DELIVERY\n// ==========================================\n\n// Detect customer selection directly from message.\n// Do not depend entirely on Gemini classification.\n\nconst customerText = String(msg.text || '')\n  .trim()\n  .toLowerCase();\n\nconst deliverySelected =\n  /توصيل|دليفري|delivery/i.test(customerText);\n\nconst pickupSelected =\n  /استلام|من المحل|pickup|takeaway|take away/i.test(customerText);\n\n// Direct customer selection takes priority over stored values.\n\nif (deliverySelected) {\n\n  fulfilment = 'delivery';\n\n} else if (pickupSelected) {\n\n  fulfilment = 'pickup';\n\n} else if (\n  ['pickup', 'delivery'].includes(ai?.fulfilment)\n) {\n\n  fulfilment = ai.fulfilment;\n\n}\n\n// ==========================================\n// 8. READ DELIVERY ADDRESS\n// ==========================================\n\nif (String(ai.address || '').trim().length > 0) {\n\n  address = String(ai.address)\n    .trim()\n    .slice(0, 200);\n\n}\n\n// ==========================================\n// 9. CART CALCULATIONS\n// ==========================================\n\nconst sub = () =>\n  cart.reduce(\n    (s, i) => s + i.qty * i.price,\n    0\n  );\n\nconst fee = () =>\n  fulfilment === 'delivery'\n    ? DELIVERY_FEE\n    : 0;\n\nconst cartText = () =>\n  cart.map(i =>\n    `${i.qty} × ${ar ? i.name_ar : i.name} - ${i.qty * i.price} ${EGP}`\n  ).join('\\n')\n  +\n  (fee()\n    ? `\\n${t('Delivery', 'التوصيل')} - ${fee()} ${EGP}`\n    : '')\n  +\n  `\\n${t('Total', 'الإجمالي')}: ${sub() + fee()} ${EGP}`;\n\n// ==========================================\n// 10. MENU DISPLAY\n// ==========================================\n\nconst menuText = () => {\n\n  const cats = {};\n\n  for (const m of menu.filter(isOn)) {\n\n    (cats[m.category] = cats[m.category] || [])\n      .push(\n        `${m.item_id} - ${ar ? m.name_ar : m.name_en} - ${m.price_egp}`\n      );\n\n  }\n\n  return t(\n    'Penjan menu (EGP)',\n    'منيو فنجان (بالجنيه)'\n  )\n  +\n  Object.entries(cats)\n    .map(([c, l]) => `\\n\\n${c}\\n` + l.join('\\n'))\n    .join('')\n  +\n  t(\n    '\\n\\nJust type your order, e.g. \"2 spanish latte and a croissant, delivery\".',\n    '\\n\\nاكتب طلبك مثلاً: \"2 سبانش لاتيه وكروسون، توصيل\".'\n  );\n\n};\n\n// ==========================================\n// 11. NEXT STEP\n// ==========================================\n\nconst nextStep = () =>\n\n  !fulfilment\n    ? t(\n        'Pickup or delivery?',\n        'استلام من المحل ولا توصيل؟'\n      )\n\n  : fulfilment === 'delivery' && !address\n    ? t(\n        'Please send your delivery address.',\n        'فضلاً ابعت عنوان التوصيل.'\n      )\n\n  : t(\n      'Reply \"confirm\" to place your order.',\n      'اكتب \"تأكيد\" عشان نبدأ تحضير طلبك.'\n    );\n\n// ==========================================\n// 12. BUSINESS HOURS\n// ==========================================\n\nconst hour = Number(\n  $now.setZone('Africa/Cairo').toFormat('H')\n);\n\nconst isOpen =\n  hour >= OPEN_HOUR && hour < CLOSE_HOUR;\n\n// ==========================================\n// 13. GENERATE ORDER ID\n// ==========================================\n\nconst order_id =\n  'F-' +\n  $now.setZone('Africa/Cairo').toFormat('yyMMdd') +\n  '-' +\n  Math.random()\n    .toString(36)\n    .slice(2, 6)\n    .toUpperCase()\n    .padEnd(4, 'X');\n\n// ==========================================\n// 14. INITIAL RESPONSE\n// ==========================================\n\nlet action = 'reply';\nlet reply = '';\n\nconst notes = [];\n\n// If customer selects pickup/delivery while\n// having an existing cart, process as details.\n\nconst intent =\n  (deliverySelected || pickupSelected) && cart.length\n    ? 'details'\n    : ai?.intent;\n\n// ==========================================\n// 15. HANDLE MISSING INTENT\n// ==========================================\n\nif (!intent) {\n\n  action = 'human';\n\n  reply = t(\n    'I could not understand that message. A team member will reply here shortly.',\n    'مقدرتش أفهم الرسالة دي، حد من الفريق هيرد عليك هنا حالاً.'\n  );\n\n}\n\n// ==========================================\n// 16. GREETING & MENU\n// ==========================================\n\nelse if (\n  intent === 'greeting' ||\n  intent === 'menu'\n) {\n\n  reply =\n    (\n      intent === 'greeting'\n        ? t(\n            'Welcome to Penjan\\n\\n',\n            'أهلاً بك في فنجان\\n\\n'\n          )\n        : ''\n    )\n    + menuText();\n\n}\n\n// ==========================================\n// 17. ORDER & DETAILS\n// ==========================================\n\nelse if (\n  intent === 'order' ||\n  intent === 'details'\n) {\n\n  // Replace cart if requested\n  if (ai.replace_cart === true) {\n    cart = [];\n  }\n\n  // Remove requested items\n  for (const id of (ai.remove || [])) {\n\n    const removeId = String(id)\n      .trim()\n      .toUpperCase();\n\n    cart = cart.filter(\n      i => i.item_id !== removeId\n    );\n\n  }\n\n  // Add requested items\n  for (const it of (ai.items || [])) {\n\n    const id = String(it.item_id || '')\n      .trim()\n      .toUpperCase();\n\n    const m = byId[id];\n\n    // Item not found\n    if (!m) {\n\n      notes.push(\n        t(\n          `I couldn't find \"${it.item_id}\" on the menu.`,\n          `مش لاقي \"${it.item_id}\" في المنيو.`\n        )\n      );\n\n      continue;\n    }\n\n    // Item unavailable\n    if (!isOn(m)) {\n\n      notes.push(\n        t(\n          `${m.name_en} is not available today.`,\n          `${m.name_ar} مش متاح النهارده.`\n        )\n      );\n\n      continue;\n    }\n\n    // Validate quantity\n    const qty = Math.min(\n      MAX_QTY,\n      Math.max(1, parseInt(it.qty, 10) || 1)\n    );\n\n    // Check existing cart item\n    const ex = cart.find(\n      i => i.item_id === id\n    );\n\n    if (ex) {\n\n      ex.qty = Math.min(\n        MAX_QTY,\n        ex.qty + qty\n      );\n\n    } else {\n\n      cart.push({\n        item_id: id,\n        name: m.name_en,\n        name_ar: m.name_ar || m.name_en,\n        price: Number(m.price_egp) || 0,\n        qty\n      });\n\n    }\n\n  }\n\n  // Empty cart\n  if (!cart.length) {\n\n    action = cartRow ? 'clear' : 'reply';\n\n    reply =\n      (notes.length\n        ? notes.join('\\n') + '\\n\\n'\n        : ''\n      )\n      + menuText();\n\n  }\n\n  // Cart contains items\n  else {\n\n    action = 'cart';\n\n    reply =\n      (notes.length\n        ? notes.join('\\n') + '\\n\\n'\n        : ''\n      )\n      +\n      t(\n        'Your order:\\n',\n        'طلبك:\\n'\n      )\n      +\n      cartText()\n      +\n      '\\n\\n'\n      +\n      nextStep();\n\n  }\n\n}\n\n// ==========================================\n// 18. CONFIRM ORDER\n// ==========================================\n\nelse if (intent === 'confirm') {\n\n  // Empty cart\n  if (!cart.length) {\n\n    reply =\n      t(\n        'Your cart is empty. Tell me what you would like\\n\\n',\n        'السلة فاضية، قول تحب تطلب إيه\\n\\n'\n      )\n      + menuText();\n\n  }\n\n  // Missing fulfillment information\n  else if (\n    !fulfilment ||\n    (fulfilment === 'delivery' && !address)\n  ) {\n\n    action = 'cart';\n\n    reply =\n      t(\n        'Almost there! ',\n        'خلاص قربنا! '\n      )\n      +\n      nextStep();\n\n  }\n\n  // Restaurant closed\n  else if (!isOpen) {\n\n    action = 'cart';\n\n    reply =\n      t(\n        `We are closed now (open ${OPEN_HOUR}:00 until midnight). Your cart is saved, confirm again when we open.`,\n        `سلتك محفوظة، لكننا لسه قافلين (نفتح من ${OPEN_HOUR}:00 صباحاً حتى منتصف الليل). أكد طلبك لما نفتح.`\n      );\n\n  }\n\n  // Confirm order\n  else {\n\n    action = 'confirm';\n\n    reply =\n      t(\n        `Order ${order_id} confirmed\\n\\n`,\n        `تم تأكيد طلبك ${order_id}\\n\\n`\n      )\n      +\n      cartText()\n      +\n      '\\n\\n'\n      +\n      (\n        fulfilment === 'delivery'\n          ? t(\n              `Delivery to: ${address}\\nWe will message you when it is on the way.`,\n              `التوصيل إلى: ${address}\\nسنبلغك أولاً بأول عندما يخرج التوصيل.`\n            )\n          : t(\n              'We will message you when it is ready for pickup.',\n              'سيصلك أول ما يجهز للاستلام.'\n            )\n      );\n\n  }\n\n}\n\n// ==========================================\n// 19. CANCEL ORDER\n// ==========================================\n\nelse if (intent === 'cancel') {\n\n  action = cartRow ? 'clear' : 'reply';\n\n  reply = t(\n    'Done, your cart is cleared. Send anything to start again.',\n    'تمام، السلة اتمسحت. ابعت أي حاجة وتبدأ من جديد.'\n  );\n\n}\n\n// ==========================================\n// 20. HUMAN SUPPORT\n// ==========================================\n\nelse if (intent === 'human') {\n\n  action = 'human';\n\n  reply = t(\n    'Sure, a team member will reply here shortly.',\n    'أكيد، حد من الفريق هيرد عليك هنا حالاً.'\n  );\n\n}\n\n// ==========================================\n// 21. GENERAL QUESTIONS\n// ==========================================\n\nelse {\n\n  reply =\n    (\n      String(ai.answer || '')\n        .trim()\n        .slice(0, 600)\n      ||\n      t(\n        'How can I help? Type \"menu\" to see what we have.',\n        'أقدر أساعدك إزاي؟ اكتب \"منيو\" تشوف عندنا إيه.'\n      )\n    )\n    +\n    (\n      cart.length\n        ? `\\n\\n${t('Your cart:\\n', 'سلتك:\\n')}`\n          + cartText()\n          + '\\n\\n'\n          + nextStep()\n        : ''\n    );\n\n}\n\n// ==========================================\n// 22. FINAL OUTPUT\n// ==========================================\n\nreturn [\n  {\n    json: {\n\n      action,\n\n      reply: reply.slice(0, 1966),\n\n      platform: msg.platform,\n\n      sender_id: msg.sender_id,\n\n      text: msg.text,\n\n      language: ar ? 'ar' : 'en',\n\n      order_id,\n\n      items_json: JSON.stringify(cart),\n\n      items_text: cart\n        .map(i => `${i.qty} × ${i.name}`)\n        .join(', '),\n\n      subtotal: sub(),\n\n      delivery: fee(),\n\n      total: sub() + fee(),\n\n      fulfilment,\n\n      address,\n\n      now: $now\n        .setZone('Africa/Cairo')\n        .toFormat('yyyy-MM-dd HH:mm')\n\n    }\n  }\n];\n"
+   },
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1376,
+    400
+   ],
+   "id": "cdc01a49-3ee6-4834-8e5f-2d5f82fe6352",
+   "name": "Decide Reply"
+  },
+  {
+   "parameters": {
+    "jsCode": "const d = $('Decide Reply').first().json; return [{ json: { order_id: d.order_id, created_at: d.now, platform: d.platform, customer_id: d.sender_id, language: d.language, items: d.items_text, subtotal_egp: d.subtotal, delivery_egp: d.delivery, total_egp: d.total, fulfilment: d.fulfilment, address: d.address, status: 'new', updated_at: d.now } }];"
+   },
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    2016,
+    80
+   ],
+   "id": "25722e79-e8bc-4c39-af42-979d198ea8d1",
+   "name": "Order Row"
+  },
+  {
+   "parameters": {
+    "operation": "append",
+    "documentId": {
+     "__rl": true,
+     "value": "YOUR_GOOGLE_SHEET_ID",
+     "mode": "list",
+     "cachedResultName": "Fenjan",
+     "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+    },
+    "sheetName": {
+     "__rl": true,
+     "value": 381946393,
+     "mode": "list",
+     "cachedResultName": "Orders",
+     "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=381946393"
+    },
+    "columns": {
+     "mappingMode": "autoMapInputData",
+     "value": {},
+     "matchingColumns": [],
+     "schema": [
+      {
+       "id": "order_id",
+       "displayName": "order_id",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true
+      },
+      {
+       "id": "created_at",
+       "displayName": "created_at",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true
+      },
+      {
+       "id": "platform",
+       "displayName": "platform",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true
+      },
+      {
+       "id": "customer_id",
+       "displayName": "customer_id",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true
+      },
+      {
+       "id": "language",
+       "displayName": "language",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true
+      },
+      {
+       "id": "items",
+       "displayName": "items",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true
+      },
+      {
+       "id": "subtotal_egp",
+       "displayName": "subtotal_egp",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true
+      },
+      {
+       "id": "delivery_egp",
+       "displayName": "delivery_egp",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true
+      },
+      {
+       "id": "total_egp",
+       "displayName": "total_egp",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true
+      },
+      {
+       "id": "fulfilment",
+       "displayName": "fulfilment",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true
+      },
+      {
+       "id": "address",
+       "displayName": "address",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true
+      },
+      {
+       "id": "status",
+       "displayName": "status",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true
+      },
+      {
+       "id": "updated_at",
+       "displayName": "updated_at",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true
+      }
+     ],
+     "attemptToConvertTypes": false,
+     "convertFieldsToString": false
+    },
+    "options": {
+     "cellFormat": "USER_ENTERED"
+    }
+   },
+   "type": "n8n-nodes-base.googleSheets",
+   "typeVersion": 4.7,
+   "position": [
+    2192,
+    80
+   ],
+   "id": "59ceda86-dff7-4474-9fa0-02853c64a65a",
+   "name": "Save Order"
+  },
+  {
+   "parameters": {
+    "jsCode": "const d = $('Decide Reply').first().json; return [{ json: { customer_id: d.sender_id, platform: d.platform, items_json: '[]', fulfilment: '', address: '', total_egp: 0, status: 'closed', updated_at: d.now } }];"
+   },
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    2368,
+    80
+   ],
+   "id": "9c12f063-6c0c-46b6-8669-45c5ed6b2313",
+   "name": "Close Cart Row"
+  },
+  {
+   "parameters": {
+    "operation": "appendOrUpdate",
+    "documentId": {
+     "__rl": true,
+     "value": "YOUR_GOOGLE_SHEET_ID",
+     "mode": "list",
+     "cachedResultName": "Fenjan",
+     "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+    },
+    "sheetName": {
+     "__rl": true,
+     "value": 183520853,
+     "mode": "list",
+     "cachedResultName": "Carts",
+     "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=183520853"
+    },
+    "columns": {
+     "mappingMode": "autoMapInputData",
+     "value": {},
+     "matchingColumns": [
+      "customer_id"
+     ],
+     "schema": [
+      {
+       "id": "customer_id",
+       "displayName": "customer_id",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true,
+       "removed": false
+      },
+      {
+       "id": "platform",
+       "displayName": "platform",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true,
+       "removed": false
+      },
+      {
+       "id": "items_json",
+       "displayName": "items_json",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true,
+       "removed": false
+      },
+      {
+       "id": "fulfilment",
+       "displayName": "fulfilment",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true,
+       "removed": false
+      },
+      {
+       "id": "address",
+       "displayName": "address",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true,
+       "removed": false
+      },
+      {
+       "id": "total_egp",
+       "displayName": "total_egp",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true,
+       "removed": false
+      },
+      {
+       "id": "status",
+       "displayName": "status",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true,
+       "removed": false
+      },
+      {
+       "id": "updated_at",
+       "displayName": "updated_at",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true,
+       "removed": false
+      }
+     ],
+     "attemptToConvertTypes": false,
+     "convertFieldsToString": false
+    },
+    "options": {
+     "cellFormat": "USER_ENTERED"
+    }
+   },
+   "type": "n8n-nodes-base.googleSheets",
+   "typeVersion": 4.7,
+   "position": [
+    2576,
+    80
+   ],
+   "id": "5f07ba73-6d0e-4c82-b478-76aec0bc6c9a",
+   "name": "Close Cart"
+  },
+  {
+   "parameters": {
+    "jsCode": "const d = $('Decide Reply').first().json; return [{ json: { customer_id: d.sender_id, platform: d.platform, items_json: d.items_json, fulfilment: d.fulfilment, address: d.address, total_egp: d.total, status: 'open', updated_at: d.now } }];"
+   },
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    2192,
+    256
+   ],
+   "id": "134214ed-2caa-4310-854e-8606b84a3f93",
+   "name": "Cart Row"
+  },
+  {
+   "parameters": {
+    "operation": "appendOrUpdate",
+    "documentId": {
+     "__rl": true,
+     "value": "YOUR_GOOGLE_SHEET_ID",
+     "mode": "list",
+     "cachedResultName": "Fenjan",
+     "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+    },
+    "sheetName": {
+     "__rl": true,
+     "value": 183520853,
+     "mode": "list",
+     "cachedResultName": "Carts",
+     "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=183520853"
+    },
+    "columns": {
+     "mappingMode": "autoMapInputData",
+     "value": {},
+     "matchingColumns": [
+      "customer_id"
+     ],
+     "schema": [
+      {
+       "id": "customer_id",
+       "displayName": "customer_id",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true,
+       "removed": false
+      },
+      {
+       "id": "platform",
+       "displayName": "platform",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true,
+       "removed": false
+      },
+      {
+       "id": "items_json",
+       "displayName": "items_json",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true,
+       "removed": false
+      },
+      {
+       "id": "fulfilment",
+       "displayName": "fulfilment",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true,
+       "removed": false
+      },
+      {
+       "id": "address",
+       "displayName": "address",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true,
+       "removed": false
+      },
+      {
+       "id": "total_egp",
+       "displayName": "total_egp",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true,
+       "removed": false
+      },
+      {
+       "id": "status",
+       "displayName": "status",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true,
+       "removed": false
+      },
+      {
+       "id": "updated_at",
+       "displayName": "updated_at",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true,
+       "removed": false
+      }
+     ],
+     "attemptToConvertTypes": false,
+     "convertFieldsToString": false
+    },
+    "options": {
+     "cellFormat": "USER_ENTERED"
+    }
+   },
+   "type": "n8n-nodes-base.googleSheets",
+   "typeVersion": 4.7,
+   "position": [
+    2608,
+    256
+   ],
+   "id": "8577a505-4cac-4d7d-b066-3e36b1ed299c",
+   "name": "Save Cart"
+  },
+  {
+   "parameters": {
+    "jsCode": "// Loop over input items and add a new field called 'myNewField' to the JSON of each one\nfor (const item of $input.all()) {\n  item.json.myNewField = 1;\n}\n\nreturn $input.all();"
+   },
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    2112,
+    384
+   ],
+   "id": "2a15bdd1-222b-478a-9b6f-d100a036ff4d",
+   "name": "Empty Cart Row"
+  },
+  {
+   "parameters": {
+    "operation": "appendOrUpdate",
+    "documentId": {
+     "__rl": true,
+     "value": "YOUR_GOOGLE_SHEET_ID",
+     "mode": "list",
+     "cachedResultName": "Fenjan",
+     "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+    },
+    "sheetName": {
+     "__rl": true,
+     "value": 183520853,
+     "mode": "list",
+     "cachedResultName": "Carts",
+     "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=183520853"
+    },
+    "columns": {
+     "mappingMode": "autoMapInputData",
+     "value": {},
+     "matchingColumns": [
+      "customer_id"
+     ],
+     "schema": [
+      {
+       "id": "customer_id",
+       "displayName": "customer_id",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true,
+       "removed": false
+      },
+      {
+       "id": "platform",
+       "displayName": "platform",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true
+      },
+      {
+       "id": "items_json",
+       "displayName": "items_json",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true
+      },
+      {
+       "id": "fulfilment",
+       "displayName": "fulfilment",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true
+      },
+      {
+       "id": "address",
+       "displayName": "address",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true
+      },
+      {
+       "id": "total_egp",
+       "displayName": "total_egp",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true
+      },
+      {
+       "id": "status",
+       "displayName": "status",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true
+      },
+      {
+       "id": "updated_at",
+       "displayName": "updated_at",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true
+      }
+     ],
+     "attemptToConvertTypes": false,
+     "convertFieldsToString": false
+    },
+    "options": {
+     "cellFormat": "USER_ENTERED"
+    }
+   },
+   "type": "n8n-nodes-base.googleSheets",
+   "typeVersion": 4.7,
+   "position": [
+    2368,
+    336
+   ],
+   "id": "8ac57267-d34a-4a14-9032-48e5a026fd4a",
+   "name": "Empty Cart"
+  },
+  {
+   "parameters": {
+    "chatId": "YOUR_TELEGRAM_CHAT_ID",
+    "text": "={{ ' 🙋 A customer needs a person on ' + $('Decide Reply').first().json.platform + ':\\n\"' + $('Decide Reply').first().json.text + '\"\\n\\nReply from the page inbox in Meta Business Suite.' }}",
+    "additionalFields": {}
+   },
+   "type": "n8n-nodes-base.telegram",
+   "typeVersion": 1.2,
+   "position": [
+    2432,
+    528
+   ],
+   "id": "b9f0c692-3b2e-4a77-a485-2e551cee21c3",
+   "name": "Call a Human",
+   "retryOnFail": true,
+   "waitBetweenTries": 3000
+  },
+  {
+   "parameters": {
+    "jsCode": "// Meta answers refused messages with a normal response, so turn them into a real error (it reaches Fenjan 2 and Telegram).\nconst r = $input.first().json; const code = Number(r.statusCode || 0); if (code >= 400 || r.error) { const why = String(r.error?.message || r.headers?.['www-authenticate'] || r.body || 'unknown reason').slice(0, 300); throw new Error('Meta did not deliver the reply to ' + $('Decide Reply').first().json.platform + ' customer ' + $('Decide Reply').first().json.sender_id + ': ' + why); } return [{ json: { delivered: true, message_id: r.message_id || '' } }];"
+   },
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    3360,
+    912
+   ],
+   "id": "24c842fa-e3ea-4ff1-9736-7e5b0a3d9b10",
+   "name": "Check Delivery"
+  },
+  {
+   "parameters": {
+    "chatId": "YOUR_TELEGRAM_CHAT_ID",
+    "text": "={{\n'🧾 NEW ORDER RECEIVED\\n\\n' +\n'━━━━━━━━━━━━━━\\n' +\n'🆔 Order: ' + $('Decide Reply').first().json.order_id + '\\n' +\n'📱 Platform: ' + $('Decide Reply').first().json.platform + '\\n\\n' +\n'📦 ORDER DETAILS\\n' +\n$('Decide Reply').first().json.items_text + '\\n\\n' +\n'━━━━━━━━━━━━━━\\n' +\n'💰 Total: ' + $('Decide Reply').first().json.total + ' EGP\\n' +\n'🚚 Fulfillment: ' + $('Decide Reply').first().json.fulfilment +\n($('Decide Reply').first().json.address\n? '\\n📍 Address: ' + $('Decide Reply').first().json.address\n: '') \n}}",
+    "replyMarkup": "inlineKeyboard",
+    "inlineKeyboard": {
+     "rows": [
+      {
+       "row": {
+        "buttons": [
+         {
+          "text": "👨‍🍳 Preparing",
+          "additionalFields": {
+           "callback_data": "={{ $('Decide Reply').item.json.order_id }}|preparing"
+          }
+         },
+         {
+          "text": "✅ Ready",
+          "additionalFields": {
+           "callback_data": "={{ $('Decide Reply').item.json.order_id }}|ready"
+          }
+         },
+         {
+          "text": "🛵 Out for delivery",
+          "additionalFields": {
+           "callback_data": "={{ $('Decide Reply').item.json.order_id }}|out_for_delevery"
+          }
+         },
+         {
+          "text": "📦 Delivered",
+          "additionalFields": {
+           "callback_data": "={{ $('Decide Reply').item.json.order_id }}|delivered"
+          }
+         },
+         {
+          "text": "❌ Reject",
+          "additionalFields": {
+           "callback_data": "={{ $('Decide Reply').item.json.order_id }}|rejected"
+          }
+         }
+        ]
+       }
+      }
+     ]
+    },
+    "additionalFields": {
+     "appendAttribution": false
+    }
+   },
+   "type": "n8n-nodes-base.telegram",
+   "typeVersion": 1.2,
+   "position": [
+    2928,
+    288
+   ],
+   "id": "e73fa0ce-4808-440d-92ad-b0e285849bec",
+   "name": "Kitchen Alert"
+  },
+  {
+   "parameters": {
+    "jsCode": "const platform = $prevNode.name.includes('Instagram') ? 'Instagram' : 'Messenger'; const out = []; for (const item of $input.all()) { for (const m of (item.json.messaging || [])) { if (!m.message || m.message.is_echo || !m.message.text) continue; out.push({ json: { platform, sender_id: String(m.sender.id), text: String(m.message.text).slice(0, 1000) } }); } } return out.slice(0, 1);"
+   },
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    192,
+    400
+   ],
+   "id": "edb8bd50-e8b1-4e24-8a81-b43074a13ebd",
+   "name": "Read Message"
+  },
+  {
+   "parameters": {
+    "appId": "1800527607848436",
+    "object": "page",
+    "fields": "={{ ['messages'] }}",
+    "options": {}
+   },
+   "type": "n8n-nodes-base.facebookTrigger",
+   "typeVersion": 1,
+   "position": [
+    -32,
+    352
+   ],
+   "id": "818fa611-2e7a-4016-9fd0-161e559b3925",
+   "name": "Messanger Trigger"
+  },
+  {
+   "parameters": {
+    "appId": "1800527607848436",
+    "object": "instagram",
+    "fields": "={{ ['messages'] }}",
+    "options": {}
+   },
+   "type": "n8n-nodes-base.facebookTrigger",
+   "typeVersion": 1,
+   "position": [
+    -32,
+    528
+   ],
+   "id": "7393f1f3-1443-497f-abd3-91d54f5f59b5",
+   "name": "Instagram Trigger"
+  },
+  {
+   "parameters": {
+    "rules": {
+     "values": [
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "strict",
+         "version": 4
+        },
+        "conditions": [
+         {
+          "leftValue": "={{ $json.action }}",
+          "rightValue": "confirm",
+          "operator": {
+           "type": "string",
+           "operation": "equals"
+          },
+          "id": "eea36ca2-b146-48de-9e13-a97ae944b00c"
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "confirm"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "strict",
+         "version": 4
+        },
+        "conditions": [
+         {
+          "id": "dc062c7d-0c7c-42e1-8b19-d8379c4823e9",
+          "leftValue": "={{ $json.action }}",
+          "rightValue": "cart",
+          "operator": {
+           "type": "string",
+           "operation": "equals",
+           "name": "filter.operator.equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "cart"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "strict",
+         "version": 4
+        },
+        "conditions": [
+         {
+          "id": "e6f787ca-4be5-465c-846f-76d3eee3777d",
+          "leftValue": "={{ $json.action }}",
+          "rightValue": "clear",
+          "operator": {
+           "type": "string",
+           "operation": "equals",
+           "name": "filter.operator.equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "clear"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "strict",
+         "version": 4
+        },
+        "conditions": [
+         {
+          "id": "dca3c0d1-9297-4495-998b-f983f4b800a6",
+          "leftValue": "={{ $json.action }}",
+          "rightValue": "human",
+          "operator": {
+           "type": "string",
+           "operation": "equals",
+           "name": "filter.operator.equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "human"
+      },
+      {
+       "conditions": {
+        "options": {
+         "caseSensitive": true,
+         "leftValue": "",
+         "typeValidation": "strict",
+         "version": 4
+        },
+        "conditions": [
+         {
+          "id": "c826cc13-b0e1-4efa-a951-a1bf6851ed0d",
+          "leftValue": "={{ $json.action }}",
+          "rightValue": "reply",
+          "operator": {
+           "type": "string",
+           "operation": "equals",
+           "name": "filter.operator.equals"
+          }
+         }
+        ],
+        "combinator": "and"
+       },
+       "renameOutput": true,
+       "outputKey": "reply"
+      }
+     ]
+    },
+    "options": {}
+   },
+   "type": "n8n-nodes-base.switch",
+   "typeVersion": 3.5,
+   "position": [
+    1664,
+    352
+   ],
+   "id": "f6d3bc7e-f0c3-4d90-8624-cc2ac88b40dd",
+   "name": "Route Action"
+  },
+  {
+   "parameters": {
+    "method": "POST",
+    "url": "https://graph.facebook.com/v27.0/YOUR_FACEBOOK_PAGE_ID/messages",
+    "sendHeaders": true,
+    "headerParameters": {
+     "parameters": [
+      {
+       "name": "Authorization",
+       "value": "Bearer YOUR_META_PAGE_ACCESS_TOKEN"
+      }
+     ]
+    },
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({\n  recipient: { id: $('Decide Reply').first().json.sender_id },\n  message: { text: $('Decide Reply').first().json.reply },\n  messaging_type: \"RESPONSE\"\n}) }}",
+    "options": {}
+   },
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.5,
+   "position": [
+    3184,
+    912
+   ],
+   "id": "b08f0d5e-97e7-41cb-a40a-1540d3984444",
+   "name": "Send Reply"
+  }
+ ],
+ "connections": {
+  "Read Menu": {
+   "main": [
+    [
+     {
+      "node": "Find Cart",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Find Cart": {
+   "main": [
+    [
+     {
+      "node": "Build AI Prompt",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Build AI Prompt": {
+   "main": [
+    [
+     {
+      "node": "AI Read Order",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "AI Read Order": {
+   "main": [
+    [
+     {
+      "node": "Decide Reply",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Decide Reply": {
+   "main": [
+    [
+     {
+      "node": "Route Action",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Order Row": {
+   "main": [
+    [
+     {
+      "node": "Save Order",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Save Order": {
+   "main": [
+    [
+     {
+      "node": "Close Cart Row",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Close Cart Row": {
+   "main": [
+    [
+     {
+      "node": "Close Cart",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Close Cart": {
+   "main": [
+    [
+     {
+      "node": "Kitchen Alert",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Cart Row": {
+   "main": [
+    [
+     {
+      "node": "Save Cart",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Save Cart": {
+   "main": [
+    [
+     {
+      "node": "Send Reply",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Empty Cart Row": {
+   "main": [
+    [
+     {
+      "node": "Empty Cart",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Empty Cart": {
+   "main": [
+    [
+     {
+      "node": "Send Reply",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Call a Human": {
+   "main": [
+    [
+     {
+      "node": "Send Reply",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Kitchen Alert": {
+   "main": [
+    [
+     {
+      "node": "Send Reply",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Read Message": {
+   "main": [
+    [
+     {
+      "node": "Read Menu",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Messanger Trigger": {
+   "main": [
+    [
+     {
+      "node": "Read Message",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Instagram Trigger": {
+   "main": [
+    [
+     {
+      "node": "Read Message",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Route Action": {
+   "main": [
+    [
+     {
+      "node": "Order Row",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Cart Row",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Empty Cart Row",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Call a Human",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Send Reply",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Send Reply": {
+   "main": [
+    [
+     {
+      "node": "Check Delivery",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "active": false,
+ "settings": {
+  "executionOrder": "v1",
+  "binaryMode": "separate",
+  "availableInMCP": true,
+  "timeSavedMode": "fixed",
+  "errorWorkflow": "GZDzj7nEw2GB91o8",
+  "callerPolicy": "workflowsFromSameOwner"
+ },
+ "versionId": "3209aeac-d42c-464a-95bd-91706bdcee89",
+ "nodeGroups": [],
+ "id": "jwS80i3IAn6dTOm4",
+ "tags": []
+}

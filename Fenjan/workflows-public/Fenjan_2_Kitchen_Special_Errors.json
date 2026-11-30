@@ -1,0 +1,917 @@
+{
+ "name": "Fenjan 2 · Kitchen, Daily Special & Errors.",
+ "nodes": [
+  {
+   "parameters": {
+    "documentId": {
+     "__rl": true,
+     "value": "YOUR_GOOGLE_SHEET_ID",
+     "mode": "list",
+     "cachedResultName": "Fenjan",
+     "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+    },
+    "sheetName": {
+     "__rl": true,
+     "value": 381946393,
+     "mode": "list",
+     "cachedResultName": "Orders",
+     "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=381946393"
+    },
+    "filtersUI": {
+     "values": [
+      {
+       "lookupColumn": "order_id",
+       "lookupValue": "={{ String($json.orderId || '').trim().toUpperCase() }}"
+      }
+     ]
+    },
+    "options": {}
+   },
+   "type": "n8n-nodes-base.googleSheets",
+   "typeVersion": 4.7,
+   "position": [
+    64,
+    144
+   ],
+   "id": "2c143304-e298-408d-ae5a-a7a845ba83c5",
+   "name": "Find Order",
+   "alwaysOutputData": true,
+   "retryOnFail": true
+  },
+  {
+   "parameters": {
+    "jsCode": "const f = $('Parse Button').first().json;\nconst id = String(f.orderId || '').trim().toUpperCase();\nconst status = f.status;\n\nconst rows = $input.all().map(i => i.json);\nconst o = rows.find(r => String(r.order_id || '').toUpperCase() === id);\n\nconst ar = o?.language === 'ar';\nconst t = (en, a) => (ar ? a : en);\nconst addr = o?.address || '';\n\nconst msgs = {\n  preparing: t(`👩‍🍳 We are preparing your order ${id} now.`, `👩‍🍳 بنحضّر طلبك ${id} دلوقتي.`),\n  ready: t(`☕ Your order ${id} is ready for pickup! See you at Fenjan.`, `☕ طلبك ${id} جاهز للاستلام! مستنيينك في فنجان.`),\n  out_for_delivery: t(`🛵 Your order ${id} is on the way to ${addr || 'you'}.`, `🛵 طلبك ${id} في الطريق ليك على ${addr || 'عنوانك'}.`),\n  delivered: t(`📦 Your order ${id} was delivered. Enjoy! ☕`, `📦 طلبك ${id} وصل. بالهنا والشفا! ☕`),\n  cancelled: t(`😔 Sorry, we had to cancel order ${id}. Reply here and we will sort it out.`, `😔 للأسف اضطرينا نلغي الطلب ${id}. رد علينا هنا وهنحلها.`)\n};\n\nconst problems = [];\nif (!/^F-\\d{6}-[A-Z0-9]{4}$/.test(id)) {\n  problems.push('Order ID should look like F-261119-AB12');\n} else if (!o) {\n  problems.push(`Order ${id} was not found in the Orders sheet`);\n} else if (o.status === 'cancelled' && status !== 'cancelled') {\n  problems.push(`Order ${id} is already cancelled`);\n} else if (o.status === 'delivered') {\n  problems.push(`Order ${id} is already delivered`);\n}\nif (!msgs[status]) {\n  problems.push(`Unknown status: ${status}`);\n}\nif (o && status === 'out_for_delivery' && o.fulfilment !== 'delivery') {\n  problems.push(`Order ${id} is a pickup order`);\n}\n\nconst out = {\n  ok: problems.length === 0,\n  problems: problems,\n  order_id: id,\n  status: status,\n  customer_id: o?.customer_id || '',\n  platform: o?.platform || '',\n  message: msgs[status] || '',\n  now: $now.setZone('Africa/Cairo').toFormat('yyyy-MM-dd HH:mm')\n};\n\nreturn [{ json: out }];"
+   },
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    208,
+    144
+   ],
+   "id": "fa22b8b2-8829-4f9b-935e-7a47fb369b43",
+   "name": "Check Order"
+  },
+  {
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 4
+     },
+     "conditions": [
+      {
+       "id": "b3ff150f-9c6b-4e4a-bd90-20a97735c42a",
+       "leftValue": "={{ $json.ok }}",
+       "rightValue": "",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   },
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.4,
+   "position": [
+    432,
+    144
+   ],
+   "id": "8f49fdfd-8bad-4b3e-bf9b-f440949955fd",
+   "name": "Order OK?"
+  },
+  {
+   "parameters": {
+    "jsCode": "const c = $('Check Order').first().json; return [{ json: { order_id: c.order_id, status: c.status, updated_at: c.now } }];"
+   },
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    656,
+    48
+   ],
+   "id": "e009a615-a426-4404-8dee-3eaa703b4029",
+   "name": "Status Row"
+  },
+  {
+   "parameters": {
+    "httpRequestMethod": "POST",
+    "graphApiVersion": "v25.0",
+    "node": "YOUR_FACEBOOK_PAGE_ID",
+    "edge": "message",
+    "options": {
+     "queryParametersJson": "={{ JSON.stringify({ messaging_type: 'RESPONSE', recipient: JSON.stringify({ id: $('Check Order').first().json.customer_id }), message: JSON.stringify({ text: $('Check Order').first().json.message }) }) }}"
+    }
+   },
+   "type": "n8n-nodes-base.facebookGraphApi",
+   "typeVersion": 1.1,
+   "position": [
+    1104,
+    48
+   ],
+   "id": "81a9a6e3-b2cb-4547-ac9d-a3ee0b288a27",
+   "name": "Message Customer",
+   "onError": "continueErrorOutput"
+  },
+  {
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 4
+     },
+     "conditions": [
+      {
+       "id": "44175624-400a-4580-a2db-d2412fcec2e9",
+       "leftValue": "={{ Number($json.statusCode || 0) < 400 && !$json.error }}",
+       "rightValue": "",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   },
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.4,
+   "position": [
+    1328,
+    -32
+   ],
+   "id": "8c4aadc0-e2bb-46d4-a901-7dc3ecb292bb",
+   "name": "Delivered?"
+  },
+  {
+   "parameters": {
+    "operation": "appendOrUpdate",
+    "documentId": {
+     "__rl": true,
+     "value": "YOUR_GOOGLE_SHEET_ID",
+     "mode": "list",
+     "cachedResultName": "Fenjan",
+     "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+    },
+    "sheetName": {
+     "__rl": true,
+     "value": 381946393,
+     "mode": "list",
+     "cachedResultName": "Orders",
+     "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=381946393"
+    },
+    "columns": {
+     "mappingMode": "autoMapInputData",
+     "value": {},
+     "matchingColumns": [
+      "order_id"
+     ],
+     "schema": [
+      {
+       "id": "order_id",
+       "displayName": "order_id",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true,
+       "removed": false
+      },
+      {
+       "id": "created_at",
+       "displayName": "created_at",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true
+      },
+      {
+       "id": "platform",
+       "displayName": "platform",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true
+      },
+      {
+       "id": "customer_id",
+       "displayName": "customer_id",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true
+      },
+      {
+       "id": "language",
+       "displayName": "language",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true
+      },
+      {
+       "id": "items",
+       "displayName": "items",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true
+      },
+      {
+       "id": "subtotal_egp",
+       "displayName": "subtotal_egp",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true
+      },
+      {
+       "id": "delivery_egp",
+       "displayName": "delivery_egp",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true
+      },
+      {
+       "id": "total_egp",
+       "displayName": "total_egp",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true
+      },
+      {
+       "id": "fulfilment",
+       "displayName": "fulfilment",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true
+      },
+      {
+       "id": "address",
+       "displayName": "address",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true
+      },
+      {
+       "id": "status",
+       "displayName": "status",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true
+      },
+      {
+       "id": "updated_at",
+       "displayName": "updated_at",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true
+      }
+     ],
+     "attemptToConvertTypes": false,
+     "convertFieldsToString": false
+    },
+    "options": {
+     "cellFormat": "USER_ENTERED"
+    }
+   },
+   "type": "n8n-nodes-base.googleSheets",
+   "typeVersion": 4.7,
+   "position": [
+    880,
+    48
+   ],
+   "id": "614dacc0-c8a1-4a7c-8879-6aa3f8482a9e",
+   "name": "Update Order"
+  },
+  {
+   "parameters": {
+    "documentId": {
+     "__rl": true,
+     "value": "YOUR_GOOGLE_SHEET_ID",
+     "mode": "list",
+     "cachedResultName": "Fenjan",
+     "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+    },
+    "sheetName": {
+     "__rl": true,
+     "value": 443083545,
+     "mode": "list",
+     "cachedResultName": "Specials",
+     "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=443083545"
+    },
+    "options": {}
+   },
+   "type": "n8n-nodes-base.googleSheets",
+   "typeVersion": 4.7,
+   "position": [
+    -16,
+    464
+   ],
+   "id": "6b7e2bc4-7ba4-4bf9-9337-d9e6436a87d1",
+   "name": "Read Specials",
+   "retryOnFail": true,
+   "waitBetweenTries": 3000
+  },
+  {
+   "parameters": {
+    "rule": {
+     "interval": [
+      {
+       "triggerAtHour": 9
+      }
+     ]
+    }
+   },
+   "type": "n8n-nodes-base.scheduleTrigger",
+   "typeVersion": 1.4,
+   "position": [
+    -240,
+    464
+   ],
+   "id": "c2976726-9367-4abb-a09b-c5311db6d94a",
+   "name": "Every Morning 9:00"
+  },
+  {
+   "parameters": {
+    "jsCode": "const today = $now.setZone('Africa/Cairo').toFormat('yyyy-MM-dd'); const row = $input.all().map(i => i.json).find(r => String(r.date).trim() === today && String(r.posted).trim().toLowerCase() !== 'yes' && String(r.text || '').trim()); return row ? [{ json: { date: today, text: String(row.text).slice(0, 2000) } }] : [];"
+   },
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    208,
+    464
+   ],
+   "id": "ad5c4640-e05e-4306-a6a8-6713dca3e77d",
+   "name": "Pick Today's Special"
+  },
+  {
+   "parameters": {
+    "httpRequestMethod": "POST",
+    "graphApiVersion": "v25.0",
+    "node": "YOUR_FACEBOOK_PAGE_ID",
+    "edge": "feed",
+    "options": {
+     "queryParametersJson": "={{ JSON.stringify({ message: String($json.text ?? '') }) }}"
+    }
+   },
+   "type": "n8n-nodes-base.facebookGraphApi",
+   "typeVersion": 1.1,
+   "position": [
+    432,
+    464
+   ],
+   "id": "32e4ef00-0d86-4272-8d50-4ec930ba6da8",
+   "name": "Post to Facebook Page",
+   "retryOnFail": true
+  },
+  {
+   "parameters": {
+    "jsCode": "if (Number($json.statusCode || 0) >= 400 || $json.error) throw new Error('Facebook refused the daily post: ' + String($json.error?.message || $json.headers?.['www-authenticate'] || 'unknown reason').slice(0, 300)); return [{ json: { date: $(\"Pick Today's Special\").first().json.date, posted: 'yes', post_id: $json.id || '' } }];"
+   },
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    656,
+    464
+   ],
+   "id": "0b493ae8-d570-4643-869d-277a62d8a6f4",
+   "name": "Posted Row",
+   "executeOnce": true
+  },
+  {
+   "parameters": {
+    "operation": "appendOrUpdate",
+    "documentId": {
+     "__rl": true,
+     "value": "YOUR_GOOGLE_SHEET_ID",
+     "mode": "list",
+     "cachedResultName": "Fenjan",
+     "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+    },
+    "sheetName": {
+     "__rl": true,
+     "value": 443083545,
+     "mode": "list",
+     "cachedResultName": "Specials",
+     "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=443083545"
+    },
+    "columns": {
+     "mappingMode": "autoMapInputData",
+     "value": {},
+     "matchingColumns": [
+      "date"
+     ],
+     "schema": [
+      {
+       "id": "date",
+       "displayName": "date",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true,
+       "removed": false
+      },
+      {
+       "id": "text",
+       "displayName": "text",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true
+      },
+      {
+       "id": "posted",
+       "displayName": "posted",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true
+      },
+      {
+       "id": "post_id",
+       "displayName": "post_id",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true
+      }
+     ],
+     "attemptToConvertTypes": false,
+     "convertFieldsToString": false
+    },
+    "options": {
+     "cellFormat": "USER_ENTERED"
+    }
+   },
+   "type": "n8n-nodes-base.googleSheets",
+   "typeVersion": 4.7,
+   "position": [
+    880,
+    464
+   ],
+   "id": "eace31c6-22af-4948-85e5-3ae972fd5c27",
+   "name": "Mark Posted"
+  },
+  {
+   "parameters": {},
+   "type": "n8n-nodes-base.errorTrigger",
+   "typeVersion": 1,
+   "position": [
+    -240,
+    688
+   ],
+   "id": "b53756d0-6208-4cb3-a1c5-445d91bbb68d",
+   "name": "Error Trigger"
+  },
+  {
+   "parameters": {
+    "jsCode": "const e = $json.execution || {}, wf = $json.workflow || {}; return [{ json: { time: $now.setZone('Africa/Cairo').toFormat('yyyy-MM-dd HH:mm'), workflow: wf.name || '', node: e.lastNodeExecuted || $json.trigger?.node?.name || '', message: String(e.error?.message || $json.trigger?.error?.message || 'Unknown error').slice(0, 400), execution_url: e.url || '' } }];"
+   },
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    -16,
+    688
+   ],
+   "id": "1158dcd5-4e26-458c-9c1b-40d0a213aeb4",
+   "name": "Error Row"
+  },
+  {
+   "parameters": {
+    "operation": "append",
+    "documentId": {
+     "__rl": true,
+     "value": "YOUR_GOOGLE_SHEET_ID",
+     "mode": "list",
+     "cachedResultName": "Fenjan",
+     "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+    },
+    "sheetName": {
+     "__rl": true,
+     "value": 1291167032,
+     "mode": "list",
+     "cachedResultName": "Errors",
+     "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=1291167032"
+    },
+    "columns": {
+     "mappingMode": "autoMapInputData",
+     "value": {},
+     "matchingColumns": [],
+     "schema": [
+      {
+       "id": "time",
+       "displayName": "time",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true
+      },
+      {
+       "id": "workflow",
+       "displayName": "workflow",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true
+      },
+      {
+       "id": "node",
+       "displayName": "node",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true
+      },
+      {
+       "id": "message",
+       "displayName": "message",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true
+      },
+      {
+       "id": "execution_url",
+       "displayName": "execution_url",
+       "required": false,
+       "defaultMatch": false,
+       "display": true,
+       "type": "string",
+       "canBeUsedToMatch": true
+      }
+     ],
+     "attemptToConvertTypes": false,
+     "convertFieldsToString": false
+    },
+    "options": {
+     "cellFormat": "USER_ENTERED"
+    }
+   },
+   "type": "n8n-nodes-base.googleSheets",
+   "typeVersion": 4.7,
+   "position": [
+    208,
+    688
+   ],
+   "id": "f8b93fcc-e451-4412-ba9a-515e0f1b280f",
+   "name": "Append row in sheet",
+   "onError": "continueRegularOutput"
+  },
+  {
+   "parameters": {
+    "chatId": "YOUR_TELEGRAM_CHAT_ID",
+    "text": "={{ ' ⚠ Fenjan error in ' + $('Error Row').first().json.workflow + ' → ' + $('Error Row').first().json.node + '\\n' + $('Error Row').first().json.message + '\\n' + $('Error Row').first().json.execution_url }}",
+    "additionalFields": {
+     "appendAttribution": false
+    }
+   },
+   "type": "n8n-nodes-base.telegram",
+   "typeVersion": 1.2,
+   "position": [
+    432,
+    688
+   ],
+   "id": "5dfcb40c-be2d-4f0c-b0f9-c854d0c4f4a8",
+   "name": "Alert Team"
+  },
+  {
+   "parameters": {
+    "updates": [
+     "callback_query"
+    ],
+    "additionalFields": {
+     "chatIds": "YOUR_TELEGRAM_CHAT_ID"
+    }
+   },
+   "type": "n8n-nodes-base.telegramTrigger",
+   "typeVersion": 1.5,
+   "position": [
+    -240,
+    144
+   ],
+   "id": "b6b9ab88-04c3-4d41-af68-d39f8bf589d4",
+   "name": "Telegram Trigger"
+  },
+  {
+   "parameters": {
+    "jsCode": "const cq = $json.callback_query;\nconst [orderId, status] = cq.data.split('|');\nreturn [{ json: {\n  orderId, status,\n  callbackId: cq.id,\n  chatId: cq.message.chat.id,\n  messageId: cq.message.message_id,\n  by: cq.from.first_name\n}}];"
+   },
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    -80,
+    144
+   ],
+   "id": "f2624916-9084-4586-a7c2-59739e203a21",
+   "name": "Parse Button"
+  },
+  {
+   "parameters": {
+    "resource": "callback",
+    "queryId": "={{ $('Parse Button').item.json.callbackId }}",
+    "additionalFields": {
+     "text": "⚠️ Status saved but the customer message failed"
+    }
+   },
+   "type": "n8n-nodes-base.telegram",
+   "typeVersion": 1.2,
+   "position": [
+    1568,
+    224
+   ],
+   "id": "63fe8ca0-2bc2-4167-b2fd-0599bbb0f2e5",
+   "name": "Message Failed"
+  },
+  {
+   "parameters": {
+    "resource": "callback",
+    "queryId": "={{ $('Parse Button').item.json.callbackId }}",
+    "additionalFields": {
+     "show_alert": true,
+     "text": "⚠️ Order not found or already closed"
+    }
+   },
+   "type": "n8n-nodes-base.telegram",
+   "typeVersion": 1.2,
+   "position": [
+    656,
+    240
+   ],
+   "id": "a1ef2796-9f5c-4d0b-a50c-1bd6eb9ceae0",
+   "name": "Reject Page"
+  },
+  {
+   "parameters": {
+    "resource": "callback",
+    "queryId": "={{ $('Parse Button').item.json.callbackId }}",
+    "additionalFields": {
+     "text": "✅ Status updated and customer notified"
+    }
+   },
+   "type": "n8n-nodes-base.telegram",
+   "typeVersion": 1.2,
+   "position": [
+    1552,
+    -128
+   ],
+   "id": "03b6f3b1-1194-4907-ac8c-653cfd181f3b",
+   "name": "Done Message"
+  }
+ ],
+ "connections": {
+  "Find Order": {
+   "main": [
+    [
+     {
+      "node": "Check Order",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Check Order": {
+   "main": [
+    [
+     {
+      "node": "Order OK?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Order OK?": {
+   "main": [
+    [
+     {
+      "node": "Status Row",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Reject Page",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Status Row": {
+   "main": [
+    [
+     {
+      "node": "Update Order",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Message Customer": {
+   "main": [
+    [
+     {
+      "node": "Delivered?",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Message Failed",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Delivered?": {
+   "main": [
+    [
+     {
+      "node": "Done Message",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Message Failed",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Update Order": {
+   "main": [
+    [
+     {
+      "node": "Message Customer",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Every Morning 9:00": {
+   "main": [
+    [
+     {
+      "node": "Read Specials",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Read Specials": {
+   "main": [
+    [
+     {
+      "node": "Pick Today's Special",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Pick Today's Special": {
+   "main": [
+    [
+     {
+      "node": "Post to Facebook Page",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Post to Facebook Page": {
+   "main": [
+    [
+     {
+      "node": "Posted Row",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Posted Row": {
+   "main": [
+    [
+     {
+      "node": "Mark Posted",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Error Trigger": {
+   "main": [
+    [
+     {
+      "node": "Error Row",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Error Row": {
+   "main": [
+    [
+     {
+      "node": "Append row in sheet",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Append row in sheet": {
+   "main": [
+    [
+     {
+      "node": "Alert Team",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Telegram Trigger": {
+   "main": [
+    [
+     {
+      "node": "Parse Button",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Parse Button": {
+   "main": [
+    [
+     {
+      "node": "Find Order",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "active": true,
+ "settings": {
+  "executionOrder": "v1",
+  "binaryMode": "separate",
+  "availableInMCP": true
+ },
+ "versionId": "296ccfa6-489f-4ddd-aad7-93eae3dc5acf",
+ "nodeGroups": [],
+ "id": "GZDzj7nEw2GB91o8",
+ "tags": []
+}
